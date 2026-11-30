@@ -31,24 +31,8 @@ def validate_token():
     except Exception as e:
         print(f"   ⚠️ Could not validate token, proceeding with caution: {e}")
 
-def get_latest_trading_date():
-    """Always targets the most recent fully completed trading day's finalized data."""
-    now_ist = datetime.now(timezone.utc) + timedelta(hours=5, minutes=30)
-    
-    # Always look back to the previous calendar day to guarantee complete EOD historical candles are ready
-    target_date = now_ist.date() - timedelta(days=1)
-        
-    # Standard weekend rollback
-    if target_date.weekday() == 5:  # Saturday -> Friday
-        target = target_date - timedelta(days=1)
-    elif target_date.weekday() == 6:  # Sunday -> Friday
-        target = target_date - timedelta(days=2)
-    else:
-        target = target_date
-        
-    return target.strftime('%Y-%m-%d')
-
-TODAY_STR = get_latest_trading_date()
+# HARDCODED TARGET DATE FOR 27 NOV 2026
+TODAY_STR = "2026-11-27"
 FOLDER_PATH = f"output_data/{TODAY_STR}/"
 os.makedirs(FOLDER_PATH, exist_ok=True)
 
