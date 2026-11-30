@@ -31,8 +31,8 @@ def validate_token():
     except Exception as e:
         print(f"   ⚠️ Could not validate token, proceeding with caution: {e}")
 
-# HARDCODED TARGET DATE FOR 27 NOV 2026
-TODAY_STR = "2026-11-27"
+# HARDCODED TARGET DATE FOR 26 NOV 2026
+TODAY_STR = "2026-11-26"
 FOLDER_PATH = f"output_data/{TODAY_STR}/"
 os.makedirs(FOLDER_PATH, exist_ok=True)
 
