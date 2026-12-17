@@ -334,3 +334,47 @@ def process_asset(name, config):
                     valid_idx = (master_df['Close'] > 0) & (master_df['Close_Spot'] > 0)
                     if valid_idx.any():
                         greeks = py_vollib_vectorized.get_all_greeks(
+                            flag=opt_flag,
+                            S=master_df.loc[valid_idx, 'Close_Spot'],
+                            K=t['strike'],
+                            t=master_df.loc[valid_idx, 'T_Annual'],
+                            r=RISK_FREE_RATE,
+                            price=master_df.loc[valid_idx, 'Close'],
+                            return_as='dataframe'
+                        )
+                        master_df.loc[valid_idx, 'IV'] = greeks['iv']
+                        master_df.loc[valid_idx, 'Delta'] = greeks['delta']
+                        master_df.loc[valid_idx, 'Gamma'] = greeks['gamma']
+                        master_df.loc[valid_idx, 'Theta'] = greeks['theta']
+                        master_df.loc[valid_idx, 'Vega'] = greeks['vega']
+                except Exception:
+                    pass
+                
+                opt_file_name = f"{name}_{nearest_expiry}_{t['strike']}_{t['type']}_{t['tag']}_Enriched.csv"
+                opt_file_path = os.path.join(FOLDER_PATH, opt_file_name)
+                master_df.to_csv(opt_file_path, index=False)
+                found_options += 1
+                time.sleep(0.3) 
+                
+            if found_options > 0:
+                print(f"   ✅ Processed Options Chain & Greeks for {name} ({found_options} contracts)")
+
+# ==========================================
+# 6. MAIN EXECUTION
+# ==========================================
+def main():
+    print(f"\n🚀 INITIALIZING DATA CAPTURE FOR {TARGET_DATE_STR}")
+    validate_token()
+
+    for name, config in INDICES.items():
+        process_asset(name, config)
+        time.sleep(0.5)
+
+    for name, config in MASTER_SPOT_LIST.items():
+        process_asset(name, config)
+        time.sleep(0.5)
+
+    print(f"\n🎉 EXCELLENT! Master Database Updated Successfully.")
+
+if __name__ == "__main__":
+    main()
