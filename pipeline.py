@@ -5,6 +5,7 @@ import requests
 import pandas as pd
 import numpy as np
 import time
+from datetime import datetime, timedelta, timezone
 import urllib.parse
 import py_vollib_vectorized
 
@@ -16,10 +17,6 @@ HEADERS = {
     'Authorization': f'Bearer {ACCESS_TOKEN}'
 }
 RISK_FREE_RATE = 0.07
-
-TARGET_DATE_STR = "2026-12-15"
-FOLDER_PATH = f"output_data/{TARGET_DATE_STR}/"
-os.makedirs(FOLDER_PATH, exist_ok=True)
 
 def validate_token():
     print("\n🔐 Validating Upstox API Token...")
@@ -33,6 +30,27 @@ def validate_token():
             print("   ✅ Token is Valid! Proceeding to data extraction.")
     except Exception as e:
         print(f"   ⚠️ Could not validate token, proceeding with caution: {e}")
+
+def get_latest_trading_date():
+    """Always targets the most recent fully completed trading day's finalized data."""
+    now_ist = datetime.now(timezone.utc) + timedelta(hours=5, minutes=30)
+    
+    # Always look back to the previous calendar day to guarantee complete EOD historical candles are ready
+    target_date = now_ist.date() - timedelta(days=1)
+        
+    # Standard weekend rollback
+    if target_date.weekday() == 5:  # Saturday -> Friday
+        target = target_date - timedelta(days=1)
+    elif target_date.weekday() == 6:  # Sunday -> Friday
+        target = target_date - timedelta(days=2)
+    else:
+        target = target_date
+        
+    return target.strftime('%Y-%m-%d')
+
+TODAY_STR = get_latest_trading_date()
+FOLDER_PATH = f"output_data/{TODAY_STR}/"
+os.makedirs(FOLDER_PATH, exist_ok=True)
 
 # ==========================================
 # 2. DOWNLOAD COMPLETE MASTER INSTRUMENT DATABASE
@@ -193,7 +211,7 @@ def get_live_contracts(config, contract_type="future"):
         inst_types = ['FUTIDX', 'FUTSTK'] if contract_type == "future" else ['OPTIDX', 'OPTSTK']
         df = MASTER_DB[(MASTER_DB['name'] == underlying) & (MASTER_DB['instrument_type'].isin(inst_types))]
         if not df.empty and 'expiry' in df.columns:
-            df = df[df['expiry'] >= TARGET_DATE_STR]
+            df = df[df['expiry'] >= TODAY_STR]
         return df
     else:
         type_str = 'FUT' if contract_type == "future" else 'OPT'
@@ -218,7 +236,7 @@ def get_live_contracts(config, contract_type="future"):
             if contract_type == "option":
                 filtered_df['instrument_type'] = filtered_df['option_type']
             if 'expiry' in filtered_df.columns:
-                filtered_df = filtered_df[filtered_df['expiry'] >= TARGET_DATE_STR]
+                filtered_df = filtered_df[filtered_df['expiry'] >= TODAY_STR]
             return filtered_df
         return pd.DataFrame()
 
@@ -233,7 +251,7 @@ def process_asset(name, config):
     
     spot_df = pd.DataFrame()
     if key and segment in ["NSE", "BSE", "CDS"]:
-        spot_df = fetch_1min_candles(key, TARGET_DATE_STR)
+        spot_df = fetch_1min_candles(key, TODAY_STR)
     
     if spot_df.empty:
         fut_contracts = get_live_contracts(config, "future")
@@ -241,14 +259,14 @@ def process_asset(name, config):
             valid_expiries = sorted(fut_contracts['expiry'].unique())
             for exp in valid_expiries:
                 f_match = fut_contracts[fut_contracts['expiry'] == exp].iloc[0]
-                spot_df = fetch_1min_candles(f_match['instrument_key'], TARGET_DATE_STR)
+                spot_df = fetch_1min_candles(f_match['instrument_key'], TODAY_STR)
                 if not spot_df.empty:
                     sym_name = f_match.get('tradingsymbol', exp)
                     print(f"   🔄 Extracted Active Future ({sym_name}) as Base Spot Fallback")
                     break
 
     if spot_df.empty:
-        print(f"   ⚠️ No Base data found for {name} on {TARGET_DATE_STR}. Market closed or contract inactive.")
+        print(f"   ⚠️ No Base data found for {name} on {TODAY_STR}. Market closed or contract inactive.")
         return
         
     base_file_name = f"{name}_Base_1min.csv"
@@ -269,7 +287,7 @@ def process_asset(name, config):
         future_expiries = sorted(fut_contracts['expiry'].unique())[:3]
         for i, f_exp in enumerate(future_expiries):
             f_match = fut_contracts[fut_contracts['expiry'] == f_exp].iloc[0]
-            fut_df = fetch_1min_candles(f_match['instrument_key'], TARGET_DATE_STR)
+            fut_df = fetch_1min_candles(f_match['instrument_key'], TODAY_STR)
             if not fut_df.empty:
                 sym = f_match.get('tradingsymbol', f'FUT_{f_exp}')
                 fut_file_name = f"{name}_{sym}_Future.csv"
@@ -304,8 +322,8 @@ def process_asset(name, config):
             ]
             
             expiry_date = pd.to_datetime(nearest_expiry).date()
-            target_date = pd.to_datetime(TARGET_DATE_STR).date()
-            days_to_expiry = (expiry_date - target_date).days
+            today_date = pd.to_datetime(TODAY_STR).date()
+            days_to_expiry = (expiry_date - today_date).days
             t_days = float(days_to_expiry) if days_to_expiry > 0 else 0.5 
             
             found_options = 0
@@ -315,7 +333,7 @@ def process_asset(name, config):
                 if match.empty:
                     continue
                     
-                opt_df = fetch_1min_candles(match.iloc[0]['instrument_key'], TARGET_DATE_STR)
+                opt_df = fetch_1min_candles(match.iloc[0]['instrument_key'], TODAY_STR)
                 if opt_df.empty:
                     continue
                     
@@ -363,7 +381,7 @@ def process_asset(name, config):
 # 6. MAIN EXECUTION
 # ==========================================
 def main():
-    print(f"\n🚀 INITIALIZING DATA CAPTURE FOR {TARGET_DATE_STR}")
+    print(f"\n🚀 INITIALIZING DATA CAPTURE FOR {TODAY_STR}")
     validate_token()
 
     for name, config in INDICES.items():
