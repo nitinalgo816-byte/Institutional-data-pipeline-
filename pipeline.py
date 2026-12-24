@@ -17,7 +17,7 @@ HEADERS = {
 }
 RISK_FREE_RATE = 0.07
 
-TARGET_DATE_STR = "2026-12-21"
+TARGET_DATE_STR = "2026-12-22"
 FOLDER_PATH = f"output_data/{TARGET_DATE_STR}/"
 os.makedirs(FOLDER_PATH, exist_ok=True)
 
